@@ -77,7 +77,9 @@ Esta pantalla tiene la lista de empleados (a la izquierda en computador, arriba 
 
 - **Crear:** pulsa **Agregar**, escribe el nombre y confirma.
 - **Editar:** pulsa el lápiz junto al empleado para cambiar el nombre, la tarifa por hora y la tarifa por hora extra.
-- **Eliminar:** pulsa la papelera. ⚠️ También se eliminan todos sus turnos y asistencias.
+- **Desactivar:** cuando un técnico deja de trabajar contigo, pulsa el ícono de persona tachada. Ya no puede marcar (se borra su PIN) y se quita de los eventos que aún no terminan, pero sus turnos, asistencias e historial se conservan y sigue apareciendo en filtros y reportes, marcado como *inactivo*. Si tenía una entrada sin salida, primero registra la salida o anúlala.
+- **Reactivar:** en **Técnicos**, pulsa **Mostrar inactivos** y luego **Reactivar**. Para que vuelva a marcar, asígnale un PIN nuevo.
+- **Eliminar:** la papelera solo aparece en técnicos sin turnos ni asistencias (por ejemplo, creados por error). Un técnico con registros no se puede eliminar: desactívalo.
 
 **Empresas:** pulsa **Empresas** en la barra de filtros para crear, renombrar o eliminar empresas. Al eliminar una empresa, sus turnos quedan como "Sin empresa".
 
@@ -91,7 +93,7 @@ Cada turno se puede **editar**, **duplicar** a otra fecha (por ejemplo, el mismo
 
 **Cómo se calcula:** las primeras **8 horas** son horas base, pagadas con la tarifa por hora; lo que pase de 8 son horas extra, con la tarifa por hora extra. Si la salida es anterior a la entrada, se entiende que el turno cruzó la medianoche.
 
-**Exportar:** con un rango de fechas, **Excel** o **PDF** descargan los turnos del empleado con sus totales.
+**Exportar:** con un rango de fechas, **Excel** o **PDF** descargan los turnos del empleado con sus totales. El Excel viene como **tabla** de Excel (con filtros, franjas, bordes en todas las celdas y la fila de totales), con un diseño de colores distinto cada vez; los textos largos bajan de línea dentro de su celda.
 
 ## 6. Todos los turnos
 
@@ -100,7 +102,7 @@ Muestra los turnos de todos los empleados en una tabla, 50 por página, con los 
 1. Filtra por **empleado**, **empresa** y un rango de **fechas** (desde y hasta); deja vacío lo que no quieras filtrar.
 2. Pulsa **Buscar**.
 3. Revisa los totales: horas trabajadas, horas extra, valor de horas extra, valor fijo y sueldo total.
-4. Pulsa **Excel** o **PDF** para descargar lo filtrado, por ejemplo para pagar una quincena o enviarlo a una productora.
+4. Pulsa **Excel** o **PDF** para descargar lo filtrado, por ejemplo para pagar una quincena o enviarlo a una productora. El Excel viene como **tabla** de Excel, con filtros, bordes en todas las celdas, ajuste de texto y un diseño de colores al azar.
 
 En celular la tabla se desliza hacia los lados; la columna del empleado queda fija.
 
@@ -112,10 +114,16 @@ Aquí se ven las marcas de entrada y salida que hacen los trabajadores en el kio
 
 **Historial**
 
-1. Elige el rango de fechas, el empleado y el estado (en curso o cerradas) y pulsa **Buscar**.
+1. Elige el rango de fechas, el empleado y el estado (en curso, cerradas o anuladas) y pulsa **Buscar**.
 2. Cada fila muestra entrada, salida, horas y estado. La etiqueta **kiosco** indica que la marcó el trabajador; **manual**, que la registró o corrigió el administrador. El ícono de ubicación muestra a cuántos metros del local se marcó y abre el punto en el mapa.
-3. Acciones de cada fila: **corregir** horas u observación, **eliminar**, y **Turno** para convertirla en turno.
+3. Acciones de cada fila: **corregir** horas u observación (el lápiz), **historial** de cambios (el reloj), **anular** (el círculo tachado) y **Turno** para convertirla en turno.
 4. **Excel** descarga el historial filtrado, incluidas las distancias.
+
+**Corregir:** al cambiar horas, evento u observación hay que escribir el **motivo**. Queda guardado en el historial junto con los valores anteriores, quién lo cambió y cuándo.
+
+**Anular:** las asistencias ya no se eliminan. Al anular una, escribe el motivo: queda guardada como **Anulada**, deja de contar en horas, reportes y Excel, y se puede consultar filtrando por estado **Anuladas**. Una asistencia ya convertida en turno no se puede anular: primero elimina el turno.
+
+**Historial de cambios:** el ícono del reloj muestra todo lo que el administrador hizo con esa asistencia: registros manuales, correcciones (con el valor anterior tachado), salidas manuales, anulaciones y conversiones en turno. Los cambios hechos antes de esta función no aparecen.
 
 **Convertir en turno:** en una asistencia cerrada, pulsa **Turno**, indica evento, área y empresa y pulsa **Crear turno**. Se crea el turno con el sueldo calculado y la asistencia queda bloqueada para edición.
 
@@ -133,7 +141,8 @@ Si un trabajador está asignado a varios eventos el mismo día, al marcar **Entr
 
 - El PIN se muestra **una sola vez**: el sistema lo guarda cifrado y no puede volver a mostrarlo. Si el trabajador lo olvida, asígnale uno nuevo.
 - Tras **5 intentos fallidos**, el PIN se bloquea 15 minutos. Reasignarlo lo desbloquea al instante.
-- **Quitar** saca al trabajador del kiosco sin borrar su historial.
+- **Quitar** impide al trabajador marcar en el kiosco, sin borrar su historial.
+- El trabajador marca escribiendo su nombre: regístralo con nombre y apellido, y avísale cómo quedó escrito.
 
 ## 9. Ubicación del local
 
@@ -166,12 +175,18 @@ Genera el QR siempre desde el sistema publicado. Si aparece el aviso de "entorno
 Los trabajadores no necesitan usuario ni contraseña: solo el enlace del kiosco (o el QR) y su PIN.
 
 1. Escanean el QR o abren el enlace. Conviene agregarlo a la pantalla de inicio del celular.
-2. Tocan su nombre (o lo buscan).
+2. Escriben su **nombre y apellido** y pulsan **Continuar**. No importan las mayúsculas, las tildes ni el orden, pero deben ser palabras completas tal como las registró el administrador (por ejemplo, "Juan Pérez" o "perez juan" para "Juan Pérez Soto"). El kiosco ya no muestra la lista de técnicos, para que nadie vea quién trabaja ahí.
 3. La primera vez, el navegador pide permiso de ubicación: deben pulsar **Permitir**.
 4. Escriben su PIN y pulsan **Entrada** al llegar o **Salida** al irse.
-5. Ven la confirmación con la hora, la distancia al local y, al salir, el tiempo trabajado.
+5. Ven la confirmación con la hora, la distancia al local y, al salir, el tiempo trabajado. También ven un **comprobante**: el número de la marca y un código (por ejemplo `K87R-YNTZ`).
+
+**Mis marcas:** después de escribir su nombre y PIN, el botón **Ver mis marcas** muestra sus marcas del mes (con flechas para ver meses anteriores) y el total de horas. Las marcas que la administración corrigió aparecen señaladas, con la hora que el técnico marcó originalmente; las anuladas aparecen con el motivo. **Descargar PDF del mes** baja ese mismo registro. La pantalla vuelve al inicio a los 90 segundos sin uso, para que nadie más vea los datos en un celular compartido.
+
+**El código de comprobante** depende de la hora exacta de la marca: si alguien la cambia, el código cambia. El administrador ve el código vigente de cada marca en el **historial** de la asistencia (el reloj), y puede compararlo con el que tiene el técnico.
 
 La hora la pone el servidor, no el celular. Si alguien deja el PIN a medio escribir, la pantalla vuelve al inicio a los 30 segundos.
+
+El kiosco muestra un aviso breve de privacidad: qué se registra al marcar y que la ubicación se toma solo en ese momento. El enlace **Aviso de privacidad** abre la página completa (`/privacidad`). Antes de publicarla hay que completar el nombre del responsable, un contacto y el plazo de conservación (el RUT y el domicilio son opcionales) en `frontend/src/config/privacidad.js`; mientras falten, la página aparece como borrador.
 
 | Mensaje que puede ver | Qué hacer |
 | --- | --- |
@@ -179,6 +194,8 @@ La hora la pone el servidor, no el celular. Si alguien deja el PIN a medio escri
 | "Ubicación poco precisa" | Activar el GPS o acercarse a una ventana y reintentar |
 | "Permiso de ubicación denegado" | Permitir la ubicación en los ajustes del navegador y recargar |
 | "Ya tienes una entrada registrada" | Marcar Salida primero |
+| "Nombre o PIN incorrecto" | Revisar que el nombre y apellido estén escritos como los tiene el administrador, y el PIN |
+| "Hay más de un técnico con ese nombre y PIN" | Escribir el nombre completo, o pedir al administrador que cambie uno de los PIN |
 | "PIN bloqueado" | Esperar 15 minutos o pedir un PIN nuevo |
 | "Iniciando el servidor…" | Esperar hasta un minuto (ver sección 13) |
 
