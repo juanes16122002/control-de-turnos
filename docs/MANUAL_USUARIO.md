@@ -125,6 +125,8 @@ Aquí se ven las marcas de entrada y salida que hacen los trabajadores en el kio
 
 Cada trabajador marca con un PIN personal de 4 a 6 dígitos. Solo quienes tienen PIN aparecen en el kiosco.
 
+Si un trabajador está asignado a varios eventos el mismo día, al marcar **Entrada** el kiosco le pregunta a qué evento entra. La **Salida** cierra esa entrada y queda en el mismo evento. Para cambiar de evento en el día, marca la salida del primero y una nueva entrada eligiendo el otro.
+
 1. Ve a **Asistencia → PIN del kiosco**.
 2. Pulsa **Asignar PIN** (o **Reasignar**) junto al trabajador. El sistema propone un PIN aleatorio; puedes cambiarlo o generar otro.
 3. Pulsa **Guardar** y entrégale el PIN en ese momento.

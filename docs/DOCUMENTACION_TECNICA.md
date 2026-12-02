@@ -137,7 +137,7 @@ API REST en JSON sobre `https://control-de-turnos-backend.onrender.com`. Las rut
 | `POST /logout` | `refreshToken` | Revoca la sesión | — |
 | `GET /kiosco/empleados` | — | `[{id, nombre}]` de quienes tienen PIN | — |
 | `GET /kiosco/config` | — | `{geocerca_activa}` | — |
-| `POST /kiosco/marcar` | `empleado_id`, `pin`, `tipo` (`entrada`/`salida`), `ubicacion?` `{lat, lng, precision_m}` | `{tipo, empleado, asistencia}`; errores 400, 401, 403, 409, 429 | 60/min por IP |
+| `POST /kiosco/marcar` | `empleado_id`, `pin`, `tipo` (`entrada`/`salida`), `ubicacion?` `{lat, lng, precision_m}`, `evento_id?` (solo entrada) | `{tipo, empleado, asistencia}`, o `{tipo, empleado, requiere_evento: true, eventos}` si el técnico tiene varios eventos hoy y no envió `evento_id` (no se registra nada); errores 400, 401, 403, 409, 429 | 60/min por IP |
 
 **Rutas protegidas**
 
@@ -162,7 +162,8 @@ El trabajador marca en el kiosco público con su PIN; el servidor valida PIN, ub
 1. **PIN** (bcrypt). Empleado inexistente y PIN incorrecto dan el mismo 401, para no revelar cuál falló. Tras 5 fallos (`PIN_MAX_INTENTOS`) se bloquea 15 min (`PIN_BLOQUEO_MINUTOS`) y responde 429.
 2. **Geocerca** (`helpers/geo.js`), solo después del PIN: sin PIN válido no se revela la distancia y un rechazo por ubicación no suma intentos. Sin ubicación → 400; precisión peor que `precision_max_m` o distancia (haversine) mayor que `radio_m` → 403.
 3. **Escritura:**
-    - Entrada: `INSERT`; el índice único parcial convierte una doble entrada, incluso concurrente, en `23505` → 409 con la hora de la entrada abierta.
+    - Entrada: si ya hay una abierta → 409. Luego se buscan los eventos asignados al técnico que incluyen hoy: con uno o ninguno se usa ese (o ninguno); con varios y sin `evento_id`, responde `requiere_evento` con la lista y el kiosco pregunta; un `evento_id` que no esté en esa lista → 400.
+    - Entrada (escritura): `INSERT`; el índice único parcial convierte una doble entrada, incluso concurrente, en `23505` → 409 con la hora de la entrada abierta.
     - Salida: un `UPDATE … WHERE salida IS NULL AND entrada <= NOW() - 1 min` atómico; sin filas afectadas → 409 (no hay entrada, o pasó menos de un minuto).
 
 Cada marca guarda `ubicacion_entrada`/`ubicacion_salida` con coordenadas, precisión y distancia, para auditoría.
