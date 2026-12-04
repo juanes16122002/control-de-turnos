@@ -17,6 +17,7 @@ Versión: 19-11-2026 · [Versión compartible](https://claude.ai/artifact/WmCmSX
 11. [Cómo marcan los trabajadores](#11-cómo-marcan-los-trabajadores)
 12. [Respaldos de la base de datos](#12-respaldos-de-la-base-de-datos)
 13. [Preguntas frecuentes y solución de problemas](#13-preguntas-frecuentes-y-solución-de-problemas)
+14. [Cuentas](#14-cuentas)
 
 ## 1. Introducción
 
@@ -34,7 +35,7 @@ Este manual es para la persona que administra el sistema. La guía para los trab
 
 ## 2. Iniciar y cerrar sesión
 
-1. Abre el panel y escribe el usuario y la contraseña.
+1. Abre el panel y escribe **tu** usuario y contraseña. Cada persona que administra tiene su propia cuenta (ver [Cuentas](#14-cuentas)).
 2. Pulsa **Entrar**. Llegarás al panel.
 3. Para salir, pulsa **Cerrar sesión** al final del menú.
 
@@ -53,6 +54,7 @@ Si tienes el panel abierto en varias pestañas, cerrar sesión en una cierra tod
 | Agregar turno | Empleados, empresas y turnos de cada empleado |
 | Todos los turnos | Todos los turnos con filtros y exportación |
 | Asistencia | Marcas del kiosco, PINs, ubicación y código QR |
+| Cuentas | Tu contraseña y las cuentas de quienes administran |
 
 ## 4. Dashboard
 
@@ -226,6 +228,23 @@ Cada día a las 04:30 (hora de Chile) se hace un respaldo automático de toda la
 | Un trabajador olvidó su PIN o lo bloqueó | El PIN no se puede volver a mostrar | **PIN del kiosco → Reasignar** |
 | Nadie puede marcar por la ubicación | Punto o radio mal configurados | Revisar **Ubicación** y probar desde el local |
 | Me pide iniciar sesión otra vez | Pasaron 12 horas sin uso o 7 días desde el login | Volver a entrar |
-| No recuerdo la contraseña del admin | Está en la configuración del servidor | Revisar `ADMIN_PASS` en Render → Environment |
+| No recuerdo mi contraseña | Cada persona tiene la suya | Otra persona con cuenta la restablece en **Cuentas → Contraseña**. Si nadie puede entrar, hay que restablecerla directamente en la base de datos (pedir ayuda técnica): `ADMIN_PASS` ya no sirve para entrar |
 | La app no carga datos y el aviso de respaldo falla | La base de datos pudo pausarse | Entrar a Supabase y pulsar **Resume project** |
 | Eliminé algo por error | Las eliminaciones no se deshacen | Recuperarlo desde un respaldo (sección 12) |
+
+## 14. Cuentas
+
+Cada persona que administra el panel entra con **su propia cuenta**. Así el historial de cambios de cada asistencia dice quién hizo cada corrección o anulación, y si alguien deja de trabajar con la empresa basta con desactivar su cuenta, sin cambiarle la contraseña a nadie más.
+
+La primera vez que se actualiza el sistema, la cuenta de siempre (el usuario `admin`) pasa a ser la primera cuenta personal, con la misma contraseña. Conviene que esa persona le ponga su nombre (**Nombre**) y cambie la contraseña.
+
+**Mi cuenta:** arriba de la sección. Para cambiar tu contraseña escribe la actual y dos veces la nueva (al menos 10 caracteres). Al cambiarla se cierra tu sesión en todos los dispositivos y vuelves a entrar con la nueva.
+
+**Agregar una cuenta:** escribe el nombre y apellido, un usuario (letras sin tilde, números, punto, guion o guion bajo, por ejemplo `maria.perez`) y una contraseña inicial. Entrégale la contraseña en persona y pídele que la cambie en *Mi cuenta*. Todas las cuentas pueden hacer lo mismo.
+
+**En cada cuenta de la lista:**
+- **Nombre:** cambia el nombre que aparece en el historial desde ahora (los cambios anteriores conservan el nombre de ese momento).
+- **Contraseña:** pone una contraseña nueva a otra persona, por ejemplo si la olvidó. Sus sesiones abiertas se cierran.
+- **Desactivar:** la persona ya no puede entrar y sus sesiones se cierran al instante. Su nombre sigue en el historial y la cuenta se puede **Reactivar**. No puedes desactivar tu propia cuenta, y siempre queda al menos una activa.
+
+La lista muestra el último acceso de cada cuenta y quién la creó.
