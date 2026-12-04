@@ -39,8 +39,8 @@ Las flechas siguen el sentido de las peticiones: el navegador solo habla con el 
 
 **Recorrido de una marca de asistencia:**
 
-1. El trabajador abre el kiosco (Vercel) desde el QR y elige su nombre.
-2. El navegador obtiene la ubicación y envía PIN, tipo y coordenadas a `POST /kiosco/marcar` (Render).
+1. El trabajador abre el kiosco (Vercel) desde el QR y escribe su nombre y apellido (no hay lista pública de técnicos).
+2. El navegador obtiene la ubicación y envía nombre, PIN, tipo y coordenadas a `POST /kiosco/marcar` (Render).
 3. El backend valida PIN, geocerca y estado, y escribe la asistencia en Supabase con la hora del servidor.
 4. El panel del administrador la muestra en *En turno ahora* y en el *Historial*.
 
@@ -107,18 +107,19 @@ JavaScript de punta a punta: Express 5 sobre Node 20 en el backend, React 19 en 
 
 ## 4. Modelo de datos
 
-Seis tablas en el esquema `public`. No hay migraciones aparte: `initDb()` en `db.js` crea y actualiza el esquema de forma idempotente cada vez que arranca el backend (todos los cambios son aditivos).
+Las tablas viven en el esquema `public` (lista `TABLAS` en `db.js`). No hay migraciones aparte: `initDb()` crea y actualiza el esquema de forma idempotente cada vez que arranca el backend. Los cambios son aditivos, salvo el reemplazo del índice `ux_asistencias_abierta` por `ux_asistencias_abierta_vigente`.
 
 | Tabla | Columnas clave | Restricciones e índices |
 | --- | --- | --- |
-| `empleados` | `id`, `nombre`, `tarifa_hora`, `tarifa_hora_extra` (por defecto 4750), `pin_hash` (bcrypt), `pin_intentos`, `pin_bloqueado_hasta` | PK `id` |
+| `empleados` | `id`, `nombre`, `tarifa_hora`, `tarifa_hora_extra` (por defecto 4750), `pin_hash` (bcrypt), `pin_intentos`, `pin_bloqueado_hasta`, `activo` (por defecto `TRUE`), `desactivado_en` | PK `id` |
 | `empresas` | `id`, `nombre` | PK `id` |
 | `turnos` | `empleado_id`, `empresa_id`, `fecha` (DATE), `hora_entrada`/`hora_salida` (TIMESTAMPTZ), `nombre_evento`, `area`, `horas_trabajadas`, `horas_extra`, `valor_horas_extra`, `valor_fijo`, `sueldo_total` | FK empleado `ON DELETE CASCADE`; FK empresa `ON DELETE SET NULL`; los montos se calculan al guardar |
-| `asistencias` | `empleado_id`, `entrada`, `salida`, `origen_entrada`/`origen_salida` (`kiosco` o `admin`), `observacion`, `turno_id`, `ubicacion_entrada`/`ubicacion_salida` (JSONB: lat, lng, precision_m, distancia_m) | `CHECK (salida > entrada)`; índice único parcial `ux_asistencias_abierta (empleado_id) WHERE salida IS NULL` (una entrada abierta por persona); índice por `entrada`; FK turno `ON DELETE SET NULL` |
+| `asistencias` | `empleado_id`, `entrada`, `salida`, `origen_entrada`/`origen_salida` (`kiosco` o `admin`), `observacion`, `turno_id`, `evento_id`, `ubicacion_entrada`/`ubicacion_salida` (JSONB: lat, lng, precision_m, distancia_m), `anulada_en`, `anulada_por`, `motivo_anulacion` | `CHECK (salida > entrada)`; índice único parcial `ux_asistencias_abierta_vigente (empleado_id) WHERE salida IS NULL AND anulada_en IS NULL` (una entrada abierta por persona, sin contar anuladas; reemplaza a `ux_asistencias_abierta`); índice por `entrada`; FK turno `ON DELETE SET NULL` |
+| `asistencias_historial` | `asistencia_id`, `empleado_id`, `empleado_nombre`, `accion` (`creada`, `corregida`, `cerrada`, `anulada`, `convertida`), `usuario`, `motivo`, `antes`/`despues` (JSONB con entrada, salida, evento, observación, orígenes, turno y anulación), `created_at` | Sin claves foráneas a propósito: se conserva aunque se borre el técnico; índice por `(asistencia_id, created_at)` |
 | `configuracion` | `clave` (PK), `valor` (JSONB), `updated_at` | Hoy guarda `geocerca_asistencia` |
 | `refresh_tokens` | `token_hash` (SHA-256), `usuario`, `familia` (sesión), `expires_at` (inactividad), `expira_absoluta`, `usado_en`, `reemplazado_por`, `revocado_en` | Índice único por `token_hash`; índice por `familia` |
 
-**RLS:** las seis tablas tienen Row Level Security activado sin políticas. Eso bloquea la Data API pública de Supabase (rol `anon`); el backend se conecta como dueño de las tablas y no se ve afectado.
+**RLS:** todas las tablas de la app (lista `TABLAS` en `db.js`) tienen Row Level Security activado sin políticas. Eso bloquea la Data API pública de Supabase (rol `anon`); el backend se conecta como dueño de las tablas y no se ve afectado.
 
 **Fechas:** los instantes se guardan en `TIMESTAMPTZ` (UTC). El día de una asistencia se calcula en `America/Santiago` (`ZONA_HORARIA`).
 
@@ -135,9 +136,10 @@ API REST en JSON sobre `https://control-de-turnos-backend.onrender.com`. Las rut
 | `POST /login` | `usuario`, `contrasena` | `{token, refreshToken}` | 10 cada 15 min por IP |
 | `POST /refresh-token` | `refreshToken` | Nuevo par `{token, refreshToken}` | — |
 | `POST /logout` | `refreshToken` | Revoca la sesión | — |
-| `GET /kiosco/empleados` | — | `[{id, nombre}]` de quienes tienen PIN | — |
 | `GET /kiosco/config` | — | `{geocerca_activa}` | — |
-| `POST /kiosco/marcar` | `empleado_id`, `pin`, `tipo` (`entrada`/`salida`), `ubicacion?` `{lat, lng, precision_m}`, `evento_id?` | `{tipo, empleado, asistencia}`, o `{tipo, empleado, requiere_evento: true, eventos}` si el técnico tiene varios eventos ese día y no envió `evento_id` (no se registra nada); errores 400, 401, 403, 409, 429 | 60/min por IP |
+| `POST /kiosco/mis-marcas` | `nombre`, `pin`, `mes?` (`AAAA-MM`, por defecto el actual) | `{empleado, mes, marcas, total_horas}`: las marcas del mes del propio técnico, incluidas las anuladas (con motivo) y las corregidas (`corregida_*` y `*_original`, la hora que marcó en el kiosco, tomada del historial), con sus códigos de comprobante. Sin coordenadas, solo la distancia. Mismos errores de identificación que `marcar` | 60/min por IP |
+| `POST /kiosco/mis-marcas/pdf` | Igual | PDF del mes (`Cache-Control: no-store`) | 60/min por IP |
+| `POST /kiosco/marcar` | `nombre` (lo que escribió el técnico), `pin`, `tipo` (`entrada`/`salida`), `ubicacion?` `{lat, lng, precision_m}`, `evento_id?` | `{tipo, empleado, asistencia}`, o `{tipo, empleado, requiere_evento: true, eventos}` si el técnico tiene varios eventos ese día y no envió `evento_id` (no se registra nada); errores 400, 401, 403, 409, 429 | 60/min por IP |
 
 **Rutas protegidas**
 
@@ -145,12 +147,12 @@ API REST en JSON sobre `https://control-de-turnos-backend.onrender.com`. Las rut
 | --- | --- |
 | Sesión | `GET /perfil` |
 | Dashboard | `GET /dashboard` |
-| Empleados | `GET`, `POST /empleados` · `GET`, `PUT`, `DELETE /empleados/:id` |
+| Empleados | `GET`, `POST /empleados` (el listado incluye inactivos con `activo: false`) · `GET`, `PUT /empleados/:id` · `POST /empleados/:id/desactivar` (quita el PIN y lo saca de los eventos que terminan hoy o después; 409 si tiene una entrada abierta; devuelve `eventos_quitados`) · `POST /empleados/:id/reactivar` · `DELETE /empleados/:id` (solo sin turnos ni asistencias; si no, 409) |
 | Empresas | `GET`, `POST /empresas` · `PUT`, `DELETE /empresas/:id` |
 | Turnos | `GET /turnos` (`desde`, `hasta`, `empleado_id`, `empresa_id`, `page`, `limit`) · `POST /turnos` · `PUT`, `DELETE /turnos/:id` · `POST /turnos/:id/duplicar` (`fecha`) · `GET /empleados/:id/turnos` (`anio`, `mes`, `empresa_id`, `desde`, `hasta`) |
 | Exportaciones | `GET /turnos/excel`, `GET /turnos/pdf` · `GET /empleados/:id/turnos/excel`, `/pdf` |
-| PIN | `PUT /empleados/:id/pin` (`pin`, 4–6 dígitos) · `DELETE /empleados/:id/pin` |
-| Asistencias | `GET /asistencias` (`desde`, `hasta`, `empleado_id`, `estado`, `page`, `limit`) · `GET /asistencias/activas` · `GET /asistencias/excel` · `POST /asistencias` · `PUT /asistencias/:id` · `POST /asistencias/:id/cerrar` · `POST /asistencias/:id/convertir` (`nombre_evento`, `area`, `empresa_id?`) · `DELETE /asistencias/:id` |
+| PIN | `PUT /empleados/:id/pin` (`pin`, 4 dígitos; 409 si el técnico está desactivado) · `DELETE /empleados/:id/pin` |
+| Asistencias | `GET /asistencias` (`desde`, `hasta`, `empleado_id`, `estado`, `page`, `limit`) · `GET /asistencias/activas` · `GET /asistencias/excel` · `POST /asistencias` · `PUT /asistencias/:id` (`motivo` obligatorio) · `POST /asistencias/:id/cerrar` (`motivo?`) · `POST /asistencias/:id/convertir` (`nombre_evento`, `area`, `empresa_id?`) · `POST /asistencias/:id/anular` (`motivo` obligatorio; reemplaza al antiguo `DELETE`) · `GET /asistencias/:id/historial`. `estado` acepta `abiertas`, `cerradas` o `anuladas`; sin `estado=anuladas` las anuladas no se listan ni exportan |
 | Geocerca | `GET`, `PUT /configuracion/geocerca` (`activa`, `lat`, `lng`, `radio_m`, `precision_max_m`, `nombre`) |
 
 ## 6. Módulo de asistencia
@@ -159,7 +161,7 @@ El trabajador marca en el kiosco público con su PIN; el servidor valida PIN, ub
 
 **Orden de validación en `POST /kiosco/marcar`** (`asistencia.service.js`):
 
-1. **PIN** (bcrypt). Empleado inexistente y PIN incorrecto dan el mismo 401, para no revelar cuál falló. Tras 5 fallos (`PIN_MAX_INTENTOS`) se bloquea 15 min (`PIN_BLOQUEO_MINUTOS`) y responde 429.
+1. **Nombre y PIN** (`identificar`). Ya no existe `GET /kiosco/empleados`: la lista de técnicos no es pública. Candidatos = técnicos con PIN cuyo nombre contiene cada palabra escrita como palabra completa, sin importar orden, mayúsculas ni tildes, con al menos dos palabras salvo que el nombre registrado tenga una (`nombreCoincide` en `helpers/asistencia.js`). El PIN (bcrypt) decide entre los candidatos no bloqueados. Nombre sin coincidencias y PIN incorrecto dan el mismo 401, y el primer caso hace igual una comparación bcrypt para que el tiempo no delate si el nombre existe. Un PIN incorrecto suma un intento a cada candidato; tras 5 (`PIN_MAX_INTENTOS`) ese técnico se bloquea 15 min (`PIN_BLOQUEO_MINUTOS`) y, si no queda candidato habilitado, responde 429. Si dos candidatos tienen el mismo PIN → 409 (pide el nombre completo).
 2. **Geocerca** (`helpers/geo.js`), solo después del PIN: sin PIN válido no se revela la distancia y un rechazo por ubicación no suma intentos. Sin ubicación → 400; precisión peor que `precision_max_m` o distancia (haversine) mayor que `radio_m` → 403.
 3. **Escritura:**
     - Entrada: si ya hay una abierta → 409. Luego se buscan los eventos asignados al técnico que incluyen hoy: con uno o ninguno se usa ese (o ninguno); con varios y sin `evento_id`, responde `requiere_evento` con la lista y el kiosco pregunta; un `evento_id` que no esté en esa lista → 400. Con varios eventos, uno en el que ya tiene una asistencia cerrada ese día queda bloqueado (`completado: true` en la lista; elegirlo → 409), y si todos están completados → 409.
@@ -170,7 +172,13 @@ Cada marca guarda `ubicacion_entrada`/`ubicacion_salida` con coordenadas, precis
 
 **Conversión a turno** (`convertirEnTurno`): en una transacción, `SELECT … FOR UPDATE` de la asistencia, verifica que esté cerrada y sin turno, crea el turno con el cálculo de sueldo (`turnosService.crear` recibe el cliente de la transacción) y guarda `turno_id`. Si algo falla, `ROLLBACK`: no quedan turnos huérfanos.
 
-**Correcciones del administrador:** marcan `origen_* = 'admin'`, validan que no haya fechas futuras (5 min de tolerancia) y bloquean la edición de asistencias ya convertidas en turno.
+**Correcciones del administrador:** marcan `origen_* = 'admin'`, validan que no haya fechas futuras (5 min de tolerancia) y bloquean la edición de asistencias ya convertidas en turno o anuladas.
+
+**Trazabilidad:** las asistencias no se borran. Cada creación manual, corrección, cierre, anulación o conversión en turno se guarda en `asistencias_historial`, en la misma transacción que el cambio (fila bloqueada con `FOR UPDATE`), con los valores antes y después, el usuario del JWT y el motivo. Corregir y anular exigen motivo. Una anulada sigue en la base, pero queda fuera de listados, horas, exportaciones, eventos completados y del kiosco. Las marcas del kiosco no generan entradas en el historial: sus valores originales aparecen en el `antes` de la primera corrección.
+
+**Comprobantes y Mis marcas:** cada marca tiene un código de comprobante (`helpers/comprobante.js`): un HMAC de 8 caracteres (base32 Crockford, `XXXX-XXXX`) del número de asistencia, el técnico, el tipo y la hora exacta. Se calcula al leer (`mapear` agrega `codigo_entrada` y `codigo_salida`), no se guarda. El técnico lo ve al marcar y en *Mis marcas*; el administrador ve el código vigente en el historial de la asistencia. Si una hora se corrige, su código cambia y deja de coincidir con el que recibió el técnico. *Mis marcas* cubre el derecho de acceso: el técnico consulta y descarga en PDF sus marcas con nombre y PIN (POST, para que el PIN no quede en la URL); la pantalla vuelve al inicio tras 90 s sin uso.
+
+**Privacidad:** el kiosco muestra un aviso breve de qué se registra (y que la ubicación se toma solo al marcar) con enlace a `/privacidad`, página pública. Los datos de la empresa del aviso se configuran en `frontend/src/config/privacidad.js`: responsable, contacto y plazo de conservación son obligatorios; RUT y domicilio, opcionales (vacíos no se muestran). Mientras falte uno obligatorio, la página se muestra como borrador.
 
 **Frontend del kiosco:** usa `kioscoApi.js` sin interceptores (allí un 401 es "PIN incorrecto"), pide la ubicación al elegir a la persona, espera hasta 75 s (arranque en frío de Render) y vuelve al inicio tras 30 s sin actividad.
 
@@ -202,6 +210,7 @@ Toda la configuración va en variables de entorno; los valores de ejemplo están
 | --- | --- | --- |
 | `DATABASE_URL` | Postgres local | Supabase → Session pooler (puerto 5432) |
 | `JWT_SECRET` | — (obligatoria) | Firma de los tokens de acceso |
+| `COMPROBANTE_SECRET` | `JWT_SECRET` | Clave de los códigos de comprobante del kiosco. Conviene definirla y no cambiarla: si cambia la clave, cambian todos los códigos |
 | `ADMIN_USER` / `ADMIN_PASS` | `admin` / — (obligatoria) | Credenciales del administrador |
 | `CORS_ORIGIN` | `http://localhost:3000` | Origen permitido del frontend |
 | `PORT` | 5000 (Render usa 10000) | Puerto HTTP |
