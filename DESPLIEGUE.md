@@ -79,11 +79,10 @@ curl https://control-de-turnos-backend.onrender.com/salud     # incluye la base 
 > El health check de Render usa `/` (no depende de la base) para no reiniciar el servicio en bucle
 > si Supabase estuviera pausado.
 
-### 2.2 (Recomendado) Verificar el certificado SSL de Supabase
+### 2.2 Verificar el certificado SSL de Supabase (activo desde el 04-12-2026)
 1. Supabase → *Project Settings → Database → SSL Configuration* → **Download certificate**.
-2. Convertir a una sola línea:
-   `node -e "console.log(require('fs').readFileSync('prod-ca-2021.crt','utf8').trim().replace(/\n/g,'\\\\n'))"`
-3. En Render: `DB_SSL=verify` y `DB_SSL_CA=<la línea>`. El log debe decir `SSL: verify`.
+2. En Render: `DB_SSL=verify` y `DB_SSL_CA` con el contenido completo del `.crt` (Render acepta valores de varias líneas). El log debe decir `SSL: verify` y no debe aparecer el aviso "SSL sin verificación de certificado".
+3. Si el servicio no arranca (`self-signed certificate in certificate chain`), poner `DB_SSL=require` mientras se revisa el certificado. El certificado raíz actual (*Supabase Root 2021 CA*) vence el 26-04-2031.
 
 ### 2.3 Plan gratuito: apagado por inactividad
 - El servicio **se apaga tras 15 min sin tráfico** y tarda **~1 min** en volver. El kiosco lo
@@ -225,7 +224,7 @@ bash scripts/restaurar-respaldo.sh "$HOME/respaldos/<nombre>/<nombre>.dump.gpg" 
 
 - [x] PRs fusionados y Render desplegando desde `main` (19-11-2026).
 - [ ] Revocar la API key de Render usada para el despliegue inicial (*Account Settings → API Keys*).
-- [ ] Verificación SSL del certificado de Supabase (§2.2).
+- [x] Verificación SSL del certificado de Supabase (§2.2) — activa desde el 04-12-2026.
 - [x] *Keep-alive* en horario de operación 9:00–3:00 (§2.3) — activo y verificado en GitHub Actions.
 - [x] Evitar la pausa de Supabase por inactividad: `/salud` + tarea programada (19-11-2026).
 - [x] Respaldo diario cifrado de la base (§7) — primera ejecución verificada el 19-11-2026.
