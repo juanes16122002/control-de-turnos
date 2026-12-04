@@ -86,11 +86,11 @@ El código vive en tres repositorios de GitHub: un repositorio principal que agr
 
 ## 3. Stack tecnológico
 
-JavaScript de punta a punta: Express 5 sobre Node 20 en el backend, React 19 en el frontend y PostgreSQL 17 como base de datos.
+JavaScript de punta a punta: Express 5 sobre Node 22 en el backend, React 19 en el frontend y PostgreSQL 17 como base de datos.
 
 | Capa | Tecnología | Versión |
 | --- | --- | --- |
-| Backend | Node.js (imagen `node:20-alpine`) | 20 |
+| Backend | Node.js (imagen `node:22-alpine`) | 22 |
 | Backend | Express | ^5.2.1 |
 | Backend | pg (cliente PostgreSQL) | ^8.20.0 |
 | Backend | jsonwebtoken / bcryptjs | ^9.0.2 / ^3.0.3 |
@@ -202,7 +202,7 @@ La autorización real está en el backend: cada ruta protegida verifica el JWT, 
 | Cabeceras API | helmet (CSP, HSTS, nosniff, frame options) |
 | Cabeceras frontend | CSP estricta (`script-src 'self'`), `X-Frame-Options: DENY`, `Permissions-Policy` (geolocalización solo para el sitio), nosniff, Referrer-Policy (`vercel.json`, `nginx.conf`) |
 | Datos | PIN con bcrypt; `pin_hash` nunca se devuelve; RLS en Supabase; errores de la base nunca expuestos al cliente |
-| Base de datos | SSL hacia Supabase (`DB_SSL`, verificación con CA opcional) |
+| Base de datos | SSL hacia Supabase con verificación del certificado (`DB_SSL=verify` y el CA raíz de Supabase en `DB_SSL_CA`), activo en producción desde el 04-12-2026 |
 | Secretos | Solo en variables de entorno (Render, GitHub Actions); ningún secreto en los repositorios |
 
 ## 8. Configuración
@@ -230,7 +230,7 @@ Secretos de GitHub Actions (repo backend): `RESPALDO_DATABASE_URL`, `RESPALDO_CL
 
 ## 9. Desarrollo local
 
-Requisitos: Node 20+, Git y, opcionalmente, Docker o un PostgreSQL local.
+Requisitos: Node 22+, Git y, opcionalmente, Docker o un PostgreSQL local.
 
 ```bash
 git clone --recurse-submodules https://github.com/juanes16122002/control-de-turnos.git
@@ -308,14 +308,12 @@ Todo lo que llega a `main` se publica solo: Vercel compila el frontend y Render 
 - **Plan gratuito de Render:** se duerme entre las 3:00 y las 9:00 sin uso (~1 min para despertar) y comparte 750 h/mes con otro servicio.
 - **Plan gratuito de Supabase:** sin respaldos propios ni recuperación a un momento exacto; los respaldos diarios cubren 30 días.
 - **Plan Hobby de Vercel:** pensado para uso no comercial; revisar sus términos.
-- **Una sola cuenta de administrador:** sin roles ni registro de quién hizo cada cambio.
+- **Cuentas sin roles:** cada persona tiene su cuenta y el historial registra quién hizo cada cambio, pero todas las cuentas tienen los mismos permisos.
 - **Geocerca disuasiva:** la ubicación del navegador puede falsearse; se registra la distancia de cada marca.
 - **Límites de intentos en memoria:** se reinician con cada despliegue y no se comparten si hubiera varias instancias.
-- **SSL hacia Supabase sin verificar certificado** hasta configurar `DB_SSL=verify`.
 
 **Trabajo futuro sugerido**
 
-- Cuentas de administrador individuales con roles y auditoría.
-- Verificación del certificado SSL de Supabase.
+- Roles para las cuentas de administrador (hoy todas tienen los mismos permisos).
 - Llevar las pruebas de punta a punta al repositorio y a un CI.
 - Planes pagos (Render, Supabase Pro) si el uso crece o se necesita disponibilidad continua.
