@@ -115,7 +115,8 @@ Las tablas viven en el esquema `public` (lista `TABLAS` en `db.js`). No hay migr
 | `empresas` | `id`, `nombre` | PK `id` |
 | `turnos` | `empleado_id`, `empresa_id`, `fecha` (DATE), `hora_entrada`/`hora_salida` (TIMESTAMPTZ), `nombre_evento`, `area`, `horas_trabajadas`, `horas_extra`, `valor_horas_extra`, `valor_fijo`, `sueldo_total` | FK empleado `ON DELETE CASCADE`; FK empresa `ON DELETE SET NULL`; los montos se calculan al guardar |
 | `asistencias` | `empleado_id`, `entrada`, `salida`, `origen_entrada`/`origen_salida` (`kiosco` o `admin`), `observacion`, `turno_id`, `evento_id`, `ubicacion_entrada`/`ubicacion_salida` (JSONB: lat, lng, precision_m, distancia_m), `anulada_en`, `anulada_por`, `motivo_anulacion` | `CHECK (salida > entrada)`; índice único parcial `ux_asistencias_abierta_vigente (empleado_id) WHERE salida IS NULL AND anulada_en IS NULL` (una entrada abierta por persona, sin contar anuladas; reemplaza a `ux_asistencias_abierta`); índice por `entrada`; FK turno `ON DELETE SET NULL` |
-| `asistencias_historial` | `asistencia_id`, `empleado_id`, `empleado_nombre`, `accion` (`creada`, `corregida`, `cerrada`, `anulada`, `convertida`), `usuario`, `motivo`, `antes`/`despues` (JSONB con entrada, salida, evento, observación, orígenes, turno y anulación), `created_at` | Sin claves foráneas a propósito: se conserva aunque se borre el técnico; índice por `(asistencia_id, created_at)` |
+| `asistencias_historial` | `asistencia_id`, `empleado_id`, `empleado_nombre`, `accion` (`creada`, `corregida`, `cerrada`, `anulada`, `convertida`), `usuario` (nombre visible de la cuenta en ese momento), `admin_id`, `motivo`, `antes`/`despues` (JSONB con entrada, salida, evento, observación, orígenes, turno y anulación), `created_at` | Sin claves foráneas a propósito: se conserva aunque se borre el técnico; índice por `(asistencia_id, created_at)` |
+| `administradores` | `id`, `usuario`, `nombre`, `contrasena_hash` (bcrypt), `activo`, `creado_en`, `creado_por`, `desactivado_en`, `desactivado_por`, `contrasena_cambiada_en`, `ultimo_acceso` | PK `id`; único `lower(usuario)`. Las cuentas no se borran, se desactivan. Si la tabla está vacía, `initDb()` crea la primera con `ADMIN_USER`/`ADMIN_PASS`/`ADMIN_NOMBRE` |
 | `configuracion` | `clave` (PK), `valor` (JSONB), `updated_at` | Hoy guarda `geocerca_asistencia` |
 | `refresh_tokens` | `token_hash` (SHA-256), `usuario`, `familia` (sesión), `expires_at` (inactividad), `expira_absoluta`, `usado_en`, `reemplazado_por`, `revocado_en` | Índice único por `token_hash`; índice por `familia` |
 
@@ -145,7 +146,8 @@ API REST en JSON sobre `https://control-de-turnos-backend.onrender.com`. Las rut
 
 | Recurso | Rutas |
 | --- | --- |
-| Sesión | `GET /perfil` |
+| Sesión | `GET /perfil` (devuelve `admin: {id, usuario, nombre}`) · `POST /mi-cuenta/contrasena` (`actual`, `nueva`; cierra todas las sesiones de la cuenta) |
+| Cuentas | `GET /administradores` · `POST /administradores` (`usuario`, `nombre`, `contrasena`; 409 si el usuario existe) · `PUT /administradores/:id` (`nombre`) · `POST /administradores/:id/contrasena` (restablece la de otra cuenta y cierra sus sesiones) · `POST /administradores/:id/desactivar` (no la propia; debe quedar una activa; cierra sus sesiones) · `POST /administradores/:id/reactivar`. Contraseñas de 10 a 72 caracteres; usuario `^[A-Za-z0-9._-]{3,40}$`. Todas las cuentas tienen los mismos permisos |
 | Dashboard | `GET /dashboard` |
 | Empleados | `GET`, `POST /empleados` (el listado incluye inactivos con `activo: false`) · `GET`, `PUT /empleados/:id` · `POST /empleados/:id/desactivar` (quita el PIN y lo saca de los eventos que terminan hoy o después; 409 si tiene una entrada abierta; devuelve `eventos_quitados`) · `POST /empleados/:id/reactivar` · `DELETE /empleados/:id` (solo sin turnos ni asistencias; si no, 409) |
 | Empresas | `GET`, `POST /empresas` · `PUT`, `DELETE /empresas/:id` |
@@ -174,7 +176,7 @@ Cada marca guarda `ubicacion_entrada`/`ubicacion_salida` con coordenadas, precis
 
 **Correcciones del administrador:** marcan `origen_* = 'admin'`, validan que no haya fechas futuras (5 min de tolerancia) y bloquean la edición de asistencias ya convertidas en turno o anuladas.
 
-**Trazabilidad:** las asistencias no se borran. Cada creación manual, corrección, cierre, anulación o conversión en turno se guarda en `asistencias_historial`, en la misma transacción que el cambio (fila bloqueada con `FOR UPDATE`), con los valores antes y después, el usuario del JWT y el motivo. Corregir y anular exigen motivo. Una anulada sigue en la base, pero queda fuera de listados, horas, exportaciones, eventos completados y del kiosco. Las marcas del kiosco no generan entradas en el historial: sus valores originales aparecen en el `antes` de la primera corrección.
+**Trazabilidad:** las asistencias no se borran. Cada creación manual, corrección, cierre, anulación o conversión en turno se guarda en `asistencias_historial`, en la misma transacción que el cambio (fila bloqueada con `FOR UPDATE`), con los valores antes y después, el nombre e id de la cuenta que hizo el cambio y el motivo. Corregir y anular exigen motivo. Una anulada sigue en la base, pero queda fuera de listados, horas, exportaciones, eventos completados y del kiosco. Las marcas del kiosco no generan entradas en el historial: sus valores originales aparecen en el `antes` de la primera corrección.
 
 **Comprobantes y Mis marcas:** cada marca tiene un código de comprobante (`helpers/comprobante.js`): un HMAC de 8 caracteres (base32 Crockford, `XXXX-XXXX`) del número de asistencia, el técnico, el tipo y la hora exacta. Se calcula al leer (`mapear` agrega `codigo_entrada` y `codigo_salida`), no se guarda. El técnico lo ve al marcar y en *Mis marcas*; el administrador ve el código vigente en el historial de la asistencia. Si una hora se corrige, su código cambia y deja de coincidir con el que recibió el técnico. *Mis marcas* cubre el derecho de acceso: el técnico consulta y descarga en PDF sus marcas con nombre y PIN (POST, para que el PIN no quede en la URL); la pantalla vuelve al inicio tras 90 s sin uso.
 
@@ -188,7 +190,8 @@ La autorización real está en el backend: cada ruta protegida verifica el JWT, 
 
 | Área | Implementación |
 | --- | --- |
-| Login | Un administrador definido por `ADMIN_USER`/`ADMIN_PASS`; bcrypt con comparación constante; 10 intentos cada 15 min por IP |
+| Login | Cuentas individuales en `administradores` (usuario sin distinguir mayúsculas); bcrypt, con un hash de relleno si el usuario no existe para no revelarlo por tiempo; intentos fallidos en el log; 10 intentos cada 15 min por IP |
+| Cuentas | El JWT lleva el id de la cuenta (`sub`); el middleware comprueba en cada petición que siga activa, así desactivar corta el acceso al instante. Desactivar, restablecer o cambiar la contraseña revoca los refresh tokens de la cuenta. Tokens emitidos antes de las cuentas (sin `sub`) se rechazan: hay que volver a entrar |
 | Token de acceso | JWT HS256 de **15 min**; algoritmo fijado al verificar (`algorithms: ['HS256']`) |
 | Renovación | Refresh token aleatorio de un solo uso, guardado como **hash SHA-256**, rotado en cada uso dentro de su familia (sesión) |
 | Reuso | Usar un refresh token ya rotado fuera del margen de **30 s** revoca toda la sesión; dentro del margen se acepta (pestañas concurrentes) |
@@ -211,7 +214,7 @@ Toda la configuración va en variables de entorno; los valores de ejemplo están
 | `DATABASE_URL` | Postgres local | Supabase → Session pooler (puerto 5432) |
 | `JWT_SECRET` | — (obligatoria) | Firma de los tokens de acceso |
 | `COMPROBANTE_SECRET` | `JWT_SECRET` | Clave de los códigos de comprobante del kiosco. Conviene definirla y no cambiarla: si cambia la clave, cambian todos los códigos |
-| `ADMIN_USER` / `ADMIN_PASS` | `admin` / — (obligatoria) | Credenciales del administrador |
+| `ADMIN_USER` / `ADMIN_PASS` / `ADMIN_NOMBRE` | `admin` / — / el usuario | Solo para crear la primera cuenta si no hay ninguna (sin cuentas y sin `ADMIN_PASS`, el backend no arranca). Después no se usan para entrar: cambiarlas no cambia ninguna contraseña |
 | `CORS_ORIGIN` | `http://localhost:3000` | Origen permitido del frontend |
 | `PORT` | 5000 (Render usa 10000) | Puerto HTTP |
 | `JWT_EXPIRES_IN` | `15m` | Duración del token de acceso |
