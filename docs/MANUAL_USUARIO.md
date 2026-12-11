@@ -91,7 +91,7 @@ Esta pantalla tiene la lista de empleados (a la izquierda en computador, arriba 
 2. Pulsa **Agregar turno** y completa fecha, hora de entrada y salida, evento, área y empresa.
 3. Guarda. El sistema calcula solo las horas y el sueldo.
 
-Cada turno se puede **editar**, **duplicar** a otra fecha (por ejemplo, el mismo evento varios días) o **eliminar**.
+Cada turno se puede **editar**, **duplicar** a otra fecha (por ejemplo, el mismo evento varios días), **copiar a uno o varios técnicos** (eligiendo los técnicos de destino y la fecha) o **eliminar**. Al copiar se mantienen evento, área y horario, y el sueldo se recalcula con la tarifa de cada técnico de destino. Si algún técnico ya tiene un turno idéntico en esa fecha, se omite y se avisa.
 
 **Cómo se calcula:** las primeras **8 horas** son horas base, pagadas con la tarifa por hora; lo que pase de 8 son horas extra, con la tarifa por hora extra. Si la salida es anterior a la entrada, se entiende que el turno cruzó la medianoche.
 
